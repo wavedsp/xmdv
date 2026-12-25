@@ -70,6 +70,17 @@ look, layout, limits and keyboard shortcuts as closely as GTK allows.
 - Help Topics (the Help button or F1): a scrollable page with the reading,
   toolbar, tab menu, text size, shortcut keys and settings guide, in the
   current theme's colours; the About button shows the version
+- PDF files (optional, needs `libpdfium.so`, which the build downloads; see
+  [PDF support](#pdf-support)): `.pdf` files open in tabs like Markdown,
+  from the command line, the Open dialog, drag and drop, relative links and
+  single-instance forwarding. Pages are stacked and centred on the theme's
+  background, rendered by PDFium on a worker thread (visible pages only,
+  with a small cache). The text-size controls zoom the PDF (25 % to 400 %;
+  Ctrl+0 or a click on the percentage fits the width), and the status line
+  shows "Page n of N", the zoom and the engine. The contents, find bar,
+  Edit externally and Print are hidden or greyed out while a PDF is the
+  current tab. The page you were reading is remembered. Password-protected
+  PDFs are not supported yet and say so; damaged files show an error
 - Drag and drop files onto the window
 - Single instance: launching `xmdv file.md` while xmdv runs opens the file in
   the existing window (the 20-tab warning applies there too)
@@ -83,16 +94,26 @@ look, layout, limits and keyboard shortcuts as closely as GTK allows.
 - CMake 3.16 or newer
 - gtkmm 4.10 or newer (`libgtkmm-4.0-dev`)
 - Network access on first configure: CMake fetches MD4C at the commit WinMDV
-  pins and verifies its SHA-256
+  pins and verifies its SHA-256, and (unless `-DXMDV_PDFIUM=OFF`) the
+  prebuilt PDFium library for PDF support; without it xmdv still builds and
+  only lacks PDF viewing
 
 Ubuntu 24.04 is the baseline (the same packages work in WSLg):
 
 ```sh
 sudo apt update
-sudo apt install build-essential cmake libgtkmm-4.0-dev
+sudo apt install build-essential cmake pkg-config libgtkmm-4.0-dev
 ```
 
 ## Build
+
+```sh
+./build.sh
+```
+
+This configures, builds and runs the tests. `--clean` starts from scratch,
+`--no-test` skips the tests, `--install` also installs, and `-D` options are
+passed on to CMake. The same by hand:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && ctest --test-dir build
@@ -121,6 +142,32 @@ application icon with the desktop:
 sudo cmake --install build
 ```
 
+### PDF support
+
+PDF viewing uses PDFium, loaded at run time with `dlopen`; xmdv does not link
+against it and runs without it. The CMake option `XMDV_PDFIUM` (default `ON`)
+downloads the prebuilt `pdfium-linux-x64.tgz` from
+[pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) release
+`chromium/8206` (PDFium 161.0.8206.0) at configure time, checks its SHA-256,
+and copies `libpdfium.so` next to `xmdv` in the build directory.
+`cmake --install` puts it in `<libdir>/xmdv/libpdfium.so` and its licences in
+`<docdir>/pdfium`. If the download fails (offline, proxy) or the option is
+`OFF`, configure prints a warning and continues; such a build has no PDF
+support. Only x86_64 is downloaded; on other machines put a matching
+`libpdfium.so` in one of the places below yourself. To build without PDF
+support:
+
+```sh
+cmake -S . -B build -DXMDV_PDFIUM=OFF
+```
+
+xmdv looks for `libpdfium.so` in this order: next to the `xmdv` executable,
+`<exe dir>/../lib/xmdv`, the configured `<libdir>/xmdv`, then the system
+library path. Without it, `.pdf` files are left out of the Open dialog and
+opening one shows "PDF support is not installed (libpdfium.so not found)";
+everything else works as before. The About box shows which PDF engine is in
+use.
+
 ## Command line
 
 ```text
@@ -146,8 +193,9 @@ xmdv [options] [file ...]
 | Ctrl+R, F5 | Reload |
 | Ctrl+P | Print or save as PDF |
 | Ctrl+T | Switch between Ayu Dark and Ayu Light |
-| Ctrl+Plus / Ctrl+Minus / Ctrl+0 | Larger / smaller / normal text size |
-| Ctrl+wheel | Larger / smaller text size |
+| Ctrl+Plus / Ctrl+Minus / Ctrl+0 | Larger / smaller / normal text size (PDF: zoom in / out / fit width) |
+| Ctrl+wheel | Larger / smaller text size (PDF: zoom) |
+| Arrows, PgUp / PgDn, Space / Shift+Space, Home / End | Scroll a PDF |
 | F6 | Move focus between contents and document |
 | F1 | Help Topics (Esc closes the help window) |
 | Alt+X | Exit |
@@ -166,6 +214,8 @@ window or the sidebar change.
 - 2000 entries in the contents sidebar
 - 64 MB per file
 - 32 MB per inline picture; pictures over 2000 pixels are reduced
+- PDF zoom 25 % to 400 %; a page bitmap is limited to 24 Mi pixels (about 25
+  million), and at most 12 pages (200 MB) of bitmaps are kept
 
 ## License
 
